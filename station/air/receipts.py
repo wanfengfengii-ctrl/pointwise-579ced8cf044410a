@@ -13,6 +13,8 @@ class AirReceipt:
     beat: int
     sample: int
     origins: tuple[OriginRef, ...]
+    trial_id: str | None = None
+    permit_id: str | None = None
 
 
 def init_air_receipts(connection):
@@ -25,14 +27,19 @@ def init_air_receipts(connection):
             beat INTEGER NOT NULL,
             sample INTEGER NOT NULL,
             origins TEXT NOT NULL,
+            trial_id TEXT,
+            permit_id TEXT,
             UNIQUE (run_id, beat)
         )
     ''')
 
 
 def _from_row(row):
+    keys = row.keys()
     return AirReceipt(row['request_id'], row['run_id'], row['release_id'], row['beat'],
-                      row['sample'], origins_from_dicts(json.loads(row['origins'])))
+                      row['sample'], origins_from_dicts(json.loads(row['origins'])),
+                      row['trial_id'] if 'trial_id' in keys else None,
+                      row['permit_id'] if 'permit_id' in keys else None)
 
 
 def find_air_receipt(connection, request_id):
@@ -43,10 +50,11 @@ def find_air_receipt(connection, request_id):
 
 def record_air_receipt(connection, receipt):
     connection.execute('''
-        INSERT INTO air_receipts(request_id, run_id, release_id, beat, sample, origins)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO air_receipts(request_id, run_id, release_id, beat, sample, origins,
+                                 trial_id, permit_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ''', (receipt.request_id, receipt.run_id, receipt.release_id, receipt.beat,
-          receipt.sample, encode(receipt.origins)))
+          receipt.sample, encode(receipt.origins), receipt.trial_id, receipt.permit_id))
 
 
 def list_air_receipts(connection, run_id):

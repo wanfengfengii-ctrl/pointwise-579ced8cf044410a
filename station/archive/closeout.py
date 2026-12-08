@@ -5,6 +5,7 @@ from station.air.load import read_air_run
 from station.air.receipts import list_air_receipts
 from station.archive.coverage import require_public_coverage
 from station.archive.provenance import verify_air_origins
+from station.archive.trial_closeout import closeout_trial, trial_run_exists
 from station.db import Problem, encode, open_database, transaction
 from station.monitor.receipts import list_monitor_receipts
 
@@ -41,6 +42,9 @@ def closeout(connection, run_id, request_id, *, air_db, program_db, monitor_db):
                                     (run_id,)).fetchone()
         if signed is not None:
             raise Problem(409, 'air_run_already_closed', report_id=signed['report_id'])
+        if trial_run_exists(air_db, run_id):
+            return closeout_trial(connection, run_id, request_id,
+                                  air_db=air_db, program_db=program_db)
         with open_database(air_db, readonly=True) as air, transaction(air, write=False):
             run = read_air_run(air, run_id)
             public = list_air_receipts(air, run_id)

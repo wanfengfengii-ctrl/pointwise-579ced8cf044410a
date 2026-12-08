@@ -5,6 +5,14 @@ from station.http import JsonHandler, StationServer, request_json
 from station.program.arrangement import ArrangementRevision, init_arrangements, read_revision, save_revision
 from station.program.proof import proof
 from station.program.releases import FrozenRelease, ReleasedBeat, init_releases, read_release, read_release_beat, release
+from station.program.trials import (
+    assert_trial_resource_not_reserved,
+    init_trials,
+    mirror_trial_permit,
+    receive_trial_take,
+    read_trial_view,
+    register_trial,
+)
 from station.sources.ingest import AudioBlock, ingest, init_ingest
 from station.sources.readback import read_audio_block
 from station.sources.tracks import init_tracks, register_track
@@ -29,6 +37,14 @@ class ProgramClient:
         payload = request_json(self.base_url, f'/releases/{release_id}/beats/{beat}')
         return ReleasedBeat.from_dict(payload)
 
+    def get_trial(self, trial_id):
+        identifier(trial_id, 'trial_id')
+        return request_json(self.base_url, f'/trials/{trial_id}')
+
+    def mirror_trial_permit(self, permit):
+        return request_json(self.base_url,
+                            f"/trials/{permit['trial_id']}/permits", permit)
+
 
 class ProgramHTTPHandler(JsonHandler):
     def dispatch(self, method, parts, body):
@@ -38,6 +54,7 @@ class ProgramHTTPHandler(JsonHandler):
                     return register_track(connection, identifier(body.get('track'), 'track'))
                 case ('POST', 'source-blocks'):
                     block = AudioBlock.from_request(body)
+                    assert_trial_resource_not_reserved(connection, block.track, block.source_id)
                     return {'block': block, 'receipt': ingest(connection, block)}
                 case ('GET', 'source-blocks', source_id):
                     return read_audio_block(connection, identifier(source_id, 'source_id'))
@@ -57,6 +74,14 @@ class ProgramHTTPHandler(JsonHandler):
                     return read_release(connection, identifier(release_id, 'release_id'))
                 case ('GET', 'releases', release_id, 'beats', beat):
                     return read_release_beat(connection, identifier(release_id, 'release_id'), path_beat(beat))
+                case ('POST', 'trials'):
+                    return register_trial(connection, body)
+                case ('GET', 'trials', trial_id):
+                    return read_trial_view(connection, identifier(trial_id, 'trial_id'))
+                case ('POST', 'trials', trial_id, 'permits'):
+                    return mirror_trial_permit(connection, identifier(trial_id, 'trial_id'), body)
+                case ('POST', 'trial-takes'):
+                    return receive_trial_take(connection, body)
                 case _:
                     raise Problem(404, 'unknown_endpoint')
 
@@ -67,6 +92,7 @@ def init_program_database(database):
         init_ingest(connection)
         init_arrangements(connection)
         init_releases(connection)
+        init_trials(connection)
 
 
 def serve_program(database, port=0):

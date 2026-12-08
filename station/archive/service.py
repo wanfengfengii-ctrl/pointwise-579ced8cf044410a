@@ -18,7 +18,9 @@ class ArchiveHTTPHandler(JsonHandler):
                 case ('GET', 'reports', report_id, 'origins', source_id):
                     report_id = identifier(report_id, 'report_id')
                     source_id = identifier(source_id, 'source_id')
-                    return {'uses': find_report_origin_uses(connection, report_id, source_id)}
+                    return {'uses': find_report_origin_uses(
+                        connection, report_id, source_id,
+                        program_db=self.server.configuration['program_db'])}
                 case _:
                     raise Problem(404, 'unknown_endpoint')
 

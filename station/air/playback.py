@@ -1,6 +1,7 @@
 from station.air.load import read_air_run, read_loaded_air_beat
 from station.air.position import advance_air_position, require_next_air_beat
 from station.air.receipts import AirReceipt, find_air_receipt, record_air_receipt
+from station.air.trials import find_trial_run, play_trial_air_beat
 from station.db import Problem, transaction
 
 
@@ -11,6 +12,9 @@ def play_air_beat(connection, run_id, beat, request_id):
             if (previous.run_id, previous.beat) != (run_id, beat):
                 raise Problem(409, 'air_request_conflict', request_id=request_id)
             return previous
+        trial_run = find_trial_run(connection, run_id)
+        if trial_run is not None:
+            return play_trial_air_beat(connection, trial_run, run_id, beat, request_id)
         require_next_air_beat(connection, run_id, beat)
         run = read_air_run(connection, run_id)
         loaded = read_loaded_air_beat(run, beat)
